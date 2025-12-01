@@ -9,8 +9,10 @@ interface Attrs {
 export class ApplicationRow implements m.ClassComponent<Attrs> {
     private statusTypeEditMode: boolean
     private application: Application | undefined
+    private contactTypeEditMode: boolean
     constructor() {
         this.statusTypeEditMode = false        
+        this.contactTypeEditMode = false
     }
 
     oninit({attrs}: m.CVnode<Attrs>) {
@@ -55,6 +57,31 @@ export class ApplicationRow implements m.ClassComponent<Attrs> {
         })
     }
 
+    private updateContactType(newValue: number, attrs: Attrs) {
+        if (!this.application) {
+            throw new Error('Application is undefined')
+        }
+        this.application.contact_type_id = newValue
+        this.contactTypeEditMode = false
+
+        fetch(serverUrl + '/api/application', {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(this.application),
+        }).then(async (response) => {
+            const json = await response.json()
+            if(response.ok) {
+                toaster.success(json.message)
+            } else {
+                toaster.error(json.message)
+            }
+        }).catch((error) => {
+            toaster.error(error.message)
+        })
+    }
+
     private viewStatusType(attrs: Attrs): m.Child {
         if (!this.application) {
             throw new Error('Application is undefined')
@@ -75,6 +102,26 @@ export class ApplicationRow implements m.ClassComponent<Attrs> {
             )
     }
 
+    private viewContactType(attrs: Attrs): m.Child {
+        if (!this.application) {
+            throw new Error('Application is undefined')
+        }
+        return this.contactTypeEditMode ? 
+            m(Select,
+                { 
+                    selectableType: contactTypes,
+                    value: this.application.contact_type_id,
+                    onchange: (e: number) => this.updateContactType(e, attrs),
+                    label: 'Kontaktart',
+                    placeholder: 'Kontaktart wählen...',
+                } as SelectAttrs<Option>
+            ) : m(
+                'span.cursor-pointer', 
+                { onclick: () => this.contactTypeEditMode = !this.contactTypeEditMode },
+                contactTypes.getNameById(this.application.contact_type_id)
+            )
+    }
+
     view({attrs}: m.CVnode<Attrs>) {
         if (!this.application) {
             throw new Error('Application is undefined')
@@ -89,13 +136,14 @@ export class ApplicationRow implements m.ClassComponent<Attrs> {
             }
             contactPersonWithGender += app.contact_person
         }
-        return m('tr.hover:bg-blue-300.hover:text-stone-950', { key: app.id }, [
+        //return m('tr.hover:bg-blue-300.hover:text-stone-950.print:border-stone-950.print:border-solid.print:border-b-1', { key: app.id }, [
+        return m('tr.hover:bg-blue-300.hover:text-stone-950.print:border-neutral-600.print:border-dotted.print:border-b-2', { key: app.id }, [
             m('td.pl-2', app.applying_date ? app.applying_date.toLocaleDateString() : ''),
             //m('td', app.employer),
             m('td', m('a', { href: app.webpage, target: '_blank' }, app.employer)),
             m('td', app.position),
             m('td', contactPersonWithGender),
-            m('td', contactTypes.getNameById(app.contact_type_id)),
+            m('td', this.viewContactType(attrs)),
             m('td', this.viewStatusType(attrs)),
             m('td', app.acknowledgement_date ? app.acknowledgement_date.toLocaleDateString() : ''),
             m('td', app.interview_date ? app.interview_date.toLocaleDateString() : ''),

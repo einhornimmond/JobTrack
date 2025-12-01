@@ -33,6 +33,7 @@ export class ApplicationsTable implements m.ClassComponent<Attrs> {
   loadData(last6Month: boolean) {
     const url = serverUrl + (last6Month ? '/api/applications/last6months' : '/api/applications')
     this.fetchTransactions(url).then((applications: Application[]) => {
+      this.applications = []
       for(const application of applications) {
         this.applications.push(parse(applicationSchema, application))
       }
