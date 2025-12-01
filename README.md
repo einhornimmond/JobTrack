@@ -1,4 +1,4 @@
-# bewerbungstrackerbun
+# JobTrack
 
 To install dependencies:
 
