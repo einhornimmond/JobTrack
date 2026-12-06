@@ -33,7 +33,8 @@ export class SelectableType<T extends Option> {
       url: this.apiRoutes.upsert,
       body: { name }
     }).then((value: unknown) => {
-      const responseData = value as T
+      // backend answers with { message, data }
+      const responseData = (value as { data: T }).data
       this.types.set(responseData.id, responseData) 
       return responseData
     }).catch((error) => {

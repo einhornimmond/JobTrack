@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 // Although this function looks imperative, note that its job is to
 // declaratively construct a build graph that will be executed by an external
@@ -8,7 +9,11 @@ pub fn build(b: *std.Build) void {
     // what target to build for. Here we do not override the defaults, which
     // means any target is allowed, and the default is native. Other options
     // for restricting supported target set are available.
-    const target = b.standardTargetOptions(.{});
+    // Zig's native glibc detection misses Debian's multiarch include dir (asm/types.h), which breaks the sqlite build,
+    // so Linux defaults to a static musl binary; override with -Dtarget
+    const target = b.standardTargetOptions(.{
+        .default_target = if (builtin.os.tag == .linux) .{ .abi = .musl } else .{},
+    });
 
     // Standard optimization options allow the person running `zig build` to select
     // between Debug, ReleaseSafe, ReleaseFast, and ReleaseSmall. Here we do not
@@ -45,6 +50,8 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{
         .name = "zig_backend",
         .root_module = exe_mod,
+        // the self-hosted x86_64 backend (Debug default) segfaults on this project with zig 0.15.1
+        .use_llvm = true,
     });
 
     // This declares intent for the executable to be installed into the
