@@ -39,6 +39,134 @@ fn createDbRoute(
     }.route;
 }
 
+fn jsonMessage(res: *httpz.Response, status: u16, message: []const u8) !void {
+    res.status = status;
+    try res.json(.{ .message = message }, .{});
+}
+
+/// request body for POST/PUT /api/application, defaults mirror model/Application.ts
+const ApplicationInput = struct {
+    id: ?i32 = null,
+    applying_date: []const u8,
+    employer: []const u8,
+    webpage: []const u8,
+    position: []const u8,
+    contact_person: []const u8 = "-",
+    contact_person_gender: []const u8 = "m",
+    acknowledgement_date: ?[]const u8 = null,
+    interview_date: ?[]const u8 = null,
+    declination_date: ?[]const u8 = null,
+    acknowledged_occured: bool = false,
+    interview_occured: bool = false,
+    declination_occured: bool = false,
+    contact_type_id: i32,
+    status_id: i32,
+};
+
+/// ISO date or datetime string -> "YYYY-MM-DD", null -> "" (same as dateToDB in ApplicationRepository.ts)
+fn dateToDB(date: ?[]const u8) error{InvalidDate}![]const u8 {
+    const d = date orelse return "";
+    if (d.len < 10) return error.InvalidDate;
+    return d[0..10];
+}
+
+fn upsertApplication(app: *App, req: *httpz.Request, res: *httpz.Response) !void {
+    const input = std.json.parseFromSliceLeaky(ApplicationInput, req.arena, req.body() orelse "", .{
+        .ignore_unknown_fields = true,
+    }) catch |err| return jsonMessage(res, 400, @errorName(err));
+
+    const isUpdate = (input.id orelse 0) > 0;
+    const values = .{
+        dateToDB(input.applying_date) catch return jsonMessage(res, 400, "applying_date: invalid date"),
+        input.employer,
+        input.webpage,
+        input.position,
+        input.contact_person,
+        input.contact_person_gender,
+        dateToDB(input.acknowledgement_date) catch return jsonMessage(res, 400, "acknowledgement_date: invalid date"),
+        dateToDB(input.interview_date) catch return jsonMessage(res, 400, "interview_date: invalid date"),
+        dateToDB(input.declination_date) catch return jsonMessage(res, 400, "declination_date: invalid date"),
+        input.acknowledged_occured,
+        input.interview_occured,
+        input.declination_occured,
+        input.contact_type_id,
+        input.status_id,
+    };
+
+    app.mutex.lock();
+    defer app.mutex.unlock();
+    if (isUpdate) {
+        try app.db.exec("UPDATE " ++ applicationTableName ++ " SET applying_date = ?, employer = ?, webpage = ?, position = ?, contact_person = ?, contact_person_gender = ?, acknowledgement_date = ?, interview_date = ?, declination_date = ?, acknowledged_occured = ?, interview_occured = ?, declination_occured = ?, contact_type_id = ?, status_id = ? WHERE id = ?", .{}, values ++ .{input.id.?});
+    } else {
+        try app.db.exec("INSERT INTO " ++ applicationTableName ++ " (applying_date, employer, webpage, position, contact_person, contact_person_gender, acknowledgement_date, interview_date, declination_date, acknowledged_occured, interview_occured, declination_occured, contact_type_id, status_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", .{}, values);
+    }
+
+    if (app.db.rowsAffected() == 1) {
+        try jsonMessage(res, 201, if (isUpdate) "Application updated" else "Application added");
+    } else {
+        try jsonMessage(res, 400, if (isUpdate) "Failed to update application" else "Failed to add application");
+    }
+}
+
+fn showApplication(app: *App, req: *httpz.Request, res: *httpz.Response) !void {
+    const id = std.fmt.parseInt(i32, req.param("id").?, 10) catch return jsonMessage(res, 404, "Application not found");
+    app.mutex.lock();
+    defer app.mutex.unlock();
+    const application = try app.db.oneAlloc(Application, res.arena, "SELECT * FROM " ++ applicationTableName ++ " WHERE id = ?", .{}, .{id});
+    if (application) |a| {
+        try res.json(a, .{});
+    } else {
+        try jsonMessage(res, 404, "Application not found");
+    }
+}
+
+fn deleteApplication(app: *App, req: *httpz.Request, res: *httpz.Response) !void {
+    const id = std.fmt.parseInt(i32, req.param("id").?, 10) catch return jsonMessage(res, 404, "Application not found");
+    app.mutex.lock();
+    defer app.mutex.unlock();
+    try app.db.exec("DELETE FROM " ++ applicationTableName ++ " WHERE id = ?", .{}, .{id});
+    if (app.db.rowsAffected() == 1) {
+        try jsonMessage(res, 200, "Application deleted");
+    } else {
+        try jsonMessage(res, 404, "Application not found");
+    }
+}
+
+/// POST/PUT for the simple {id, name} tables (status types, contact types)
+fn createTypeUpsertRoute(
+    comptime tableName: []const u8,
+    comptime label: []const u8,
+) fn (*App, *httpz.Request, *httpz.Response) anyerror!void {
+    return struct {
+        fn route(app: *App, req: *httpz.Request, res: *httpz.Response) anyerror!void {
+            var input = std.json.parseFromSliceLeaky(struct { id: i64 = 0, name: []const u8 }, req.arena, req.body() orelse "", .{
+                .ignore_unknown_fields = true,
+            }) catch |err| return jsonMessage(res, 400, @errorName(err));
+            const isUpdate = input.id > 0;
+
+            app.mutex.lock();
+            defer app.mutex.unlock();
+            if (isUpdate) {
+                try app.db.exec("UPDATE " ++ tableName ++ " SET name = ? WHERE id = ?", .{}, .{ input.name, input.id });
+            } else {
+                try app.db.exec("INSERT INTO " ++ tableName ++ " (name) VALUES (?)", .{}, .{input.name});
+                input.id = app.db.getLastInsertRowID();
+            }
+
+            if (app.db.rowsAffected() == 1) {
+                res.status = 201;
+                try res.json(.{ .message = if (isUpdate) label ++ " updated" else label ++ " added", .data = input }, .{});
+            } else {
+                try jsonMessage(res, 400, if (isUpdate) "Failed to update " ++ label else "Failed to add " ++ label);
+            }
+        }
+    }.route;
+}
+
+fn apiNotFound(_: *App, _: *httpz.Request, res: *httpz.Response) !void {
+    try jsonMessage(res, 404, "Not found");
+}
+
 pub fn main() !void {
     // memory management
     const allocator = std.heap.smp_allocator;
@@ -56,7 +184,7 @@ pub fn main() !void {
         .allocator = allocator,
         .mutex = std.Thread.Mutex{},
     };
-    var server = try httpz.Server(*App).init(allocator, .{ .port = 3000 }, &app);
+    var server = try httpz.Server(*App).init(allocator, .{ .address = .localhost(3000) }, &app);
     defer server.deinit();
     var router = try server.router(.{});
 
@@ -68,6 +196,17 @@ pub fn main() !void {
     router.get("/api/applications/last6months", createDbRoute(Application, "SELECT * FROM " ++ applicationTableName ++ " WHERE applying_date >= date('now', '-6 months') ORDER BY applying_date DESC"), .{});
     router.get("/api/statusTypes", createDbRoute(StatusType, "SELECT * FROM " ++ statusTypeTableName), .{});
     router.get("/api/contactTypes", createDbRoute(ContactType, "SELECT * FROM " ++ contactTypeTableName), .{});
+    router.post("/api/application", upsertApplication, .{});
+    router.put("/api/application", upsertApplication, .{});
+    router.get("/api/application/:id", showApplication, .{});
+    router.delete("/api/application/:id", deleteApplication, .{});
+    const upsertStatusType = createTypeUpsertRoute(statusTypeTableName, "Status Type");
+    router.post("/api/statusType", upsertStatusType, .{});
+    router.put("/api/statusType", upsertStatusType, .{});
+    const upsertContactType = createTypeUpsertRoute(contactTypeTableName, "Contact Type");
+    router.post("/api/contactType", upsertContactType, .{});
+    router.put("/api/contactType", upsertContactType, .{});
+    router.all("/api/*", apiNotFound, .{});
 
     std.debug.print("Listening on localhost:3000\n", .{});
     try server.listen();

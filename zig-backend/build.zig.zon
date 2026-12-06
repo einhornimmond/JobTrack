@@ -37,12 +37,12 @@
     // internet connectivity.
     .dependencies = .{
         .sqlite = .{
-            .url = "git+https://github.com/vrischmann/zig-sqlite#59c06617d5b86546c0c739e73ae01d3965dbe8ce",
-            .hash = "sqlite-3.48.0-F2R_a_uGDgCfOH5UEJYjuOCe-HixnLjToxOdEGAEM3xk",
+            .url = "git+https://github.com/vrischmann/zig-sqlite?ref=zig-0.15.2#29c0e65a80b38203c010ed31e7a72d2f804649a5",
+            .hash = "sqlite-3.48.0-F2R_a8eODgCnwT0ssaQUTNrsbDeDOtmuOPzF33cgvN13",
         },
         .httpz = .{
-            .url = "git+https://github.com/karlseguin/http.zig?ref=master#56258131ef4505543fef5484451867c13c5ff322",
-            .hash = "httpz-0.0.0-PNVzrJSuBgDFvO7mtd2qDzaq8_hXIu1BqFuL1jwAV8Ac",
+            .url = "git+https://github.com/karlseguin/http.zig?ref=zig-0.15#a05d4b1ae033b6467a72b339b9c90585da95315c",
+            .hash = "httpz-0.0.0-PNVzrI5PBwBeNLeyR05mCzv7n731H7RX81NqrS_7n1g0",
         },
     },
     .paths = .{
