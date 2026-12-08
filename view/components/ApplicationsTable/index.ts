@@ -78,7 +78,9 @@ export class ApplicationsTable implements m.ClassComponent<Attrs> {
                     'Eingangs- bestätigung',
                     'Vorstellungs- gespräch',
                     'Absage'
-                  ].map(label => m(HeaderField, { label }))
+                  ].map(label => m(HeaderField, { label })),
+                  // column for the edit button
+                  m(HeaderField, { label: '', className: 'print:hidden' })
               ])
             ),
             m(

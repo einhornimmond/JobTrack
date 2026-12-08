@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 
 const dateSchema = v.pipe(v.union([v.date(), v.string()]), v.transform((value) => new Date(value)))
-const boolSchema = v.pipe(v.union([v.boolean(), v.number()]), v.transform((value) => value === 1))
+const boolSchema = v.pipe(v.union([v.boolean(), v.number()]), v.transform((value) => value === true || value === 1))
 
 export const applicationTableName = 'applications'
 export const applicationSchema = v.object({

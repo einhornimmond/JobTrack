@@ -112,7 +112,7 @@ fn showApplication(app: *App, req: *httpz.Request, res: *httpz.Response) !void {
     const id = std.fmt.parseInt(i32, req.param("id").?, 10) catch return jsonMessage(res, 404, "Application not found");
     app.mutex.lock();
     defer app.mutex.unlock();
-    const application = try app.db.oneAlloc(Application, res.arena, "SELECT * FROM " ++ applicationTableName ++ " WHERE id = ?", .{}, .{id});
+    const application = try app.db.oneAlloc(Application, res.arena, Application.selectFrom ++ " WHERE id = ?", .{}, .{id});
     if (application) |a| {
         try res.json(a, .{});
     } else {
@@ -192,8 +192,8 @@ pub fn main() !void {
     router.get("/*", serveStaticFile, .{});
 
     // api
-    router.get("/api/applications", createDbRoute(Application, "SELECT * FROM " ++ applicationTableName ++ " ORDER BY applying_date DESC"), .{});
-    router.get("/api/applications/last6months", createDbRoute(Application, "SELECT * FROM " ++ applicationTableName ++ " WHERE applying_date >= date('now', '-6 months') ORDER BY applying_date DESC"), .{});
+    router.get("/api/applications", createDbRoute(Application, Application.selectFrom ++ " ORDER BY applying_date DESC"), .{});
+    router.get("/api/applications/last6months", createDbRoute(Application, Application.selectFrom ++ " WHERE applying_date >= date('now', '-6 months') ORDER BY applying_date DESC"), .{});
     router.get("/api/statusTypes", createDbRoute(StatusType, "SELECT * FROM " ++ statusTypeTableName), .{});
     router.get("/api/contactTypes", createDbRoute(ContactType, "SELECT * FROM " ++ contactTypeTableName), .{});
     router.post("/api/application", upsertApplication, .{});
